@@ -1,0 +1,54 @@
+id = "calc"
+name = "Calculator & Converter"
+version = "1.0.0"
+author = "Dasemu"
+description = "/calc for math and percentages, /conv for unit conversion. Inserts the answer into the message box."
+api_version = 1
+permissions = ["composer"]
+
+[[commands]]
+name = "calc"
+description = "Calculate an expression and insert it, e.g. /calc 15% of 230"
+
+[[commands]]
+name = "conv"
+description = "Convert units and insert the result, e.g. /conv 5 mi km"
+
+[[settings]]
+key = "locale"
+type = "choice"
+label = "Number format"
+description = "Decimal and thousands separators of the result: english 1,234.5 or spanish 1.234,5. Input accepts both . and , as decimal separator."
+choices = ["english", "spanish"]
+default = "english"
+
+[[settings]]
+key = "group_digits"
+type = "bool"
+label = "Group thousands"
+description = "Write 1,234,567 instead of 1234567."
+default = true
+
+[[settings]]
+key = "result_only"
+type = "bool"
+label = "Insert only the result"
+description = "Insert 8.04672 km instead of 5 mi = 8.04672 km."
+default = false
+
+[[settings]]
+key = "angle_unit"
+type = "choice"
+label = "Angles for sin, cos, tan"
+description = "Degrees or radians."
+choices = ["degrees", "radians"]
+default = "degrees"
+
+[[settings]]
+key = "precision"
+type = "int"
+label = "Decimal places"
+description = "Most decimals shown in a result (0 to 12)."
+min = 0
+max = 12
+default = 10

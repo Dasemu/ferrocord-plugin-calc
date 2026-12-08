@@ -133,7 +133,7 @@ fn calc_inserts_in_the_composer() {
         return;
     }
     let calls = run_command("calc", "15% of 230");
-    assert_eq!(texts(&calls, op::COMPOSER_INSERT), ["15% of 230 = 34.5"]);
+    assert_eq!(texts(&calls, op::COMPOSER_INSERT), ["15% of 230 = 34.5 "]);
     assert!(texts(&calls, op::SEND_MESSAGE).is_empty());
 }
 
@@ -143,7 +143,7 @@ fn conv_inserts_in_the_composer() {
         return;
     }
     let calls = run_command("conv", "5 mi km");
-    assert_eq!(texts(&calls, op::COMPOSER_INSERT), ["5 mi = 8.04672 km"]);
+    assert_eq!(texts(&calls, op::COMPOSER_INSERT), ["5 mi = 8.04672 km "]);
 }
 
 #[test]

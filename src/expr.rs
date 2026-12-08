@@ -19,6 +19,8 @@
 
 use std::fmt;
 
+use crate::lang::{Lang, translate};
+
 /// Longest accepted input, in characters.
 pub const MAX_LEN: usize = 500;
 /// Deepest accepted nesting (each parenthesis level uses two).
@@ -42,18 +44,42 @@ pub enum CalcError {
     NotFinite,
 }
 
+impl CalcError {
+    /// The message for a toast, in the user's language.
+    pub fn message(&self, lang: Lang) -> String {
+        match self {
+            Self::Empty => lang
+                .pick("nothing to calculate", "nada que calcular")
+                .into(),
+            Self::TooLong => match lang {
+                Lang::En => format!("expression is longer than {MAX_LEN} characters"),
+                Lang::Es => format!("la expresión tiene más de {MAX_LEN} caracteres"),
+            },
+            Self::TooDeep => lang
+                .pick(
+                    "expression is nested too deeply",
+                    "la expresión tiene demasiados niveles",
+                )
+                .into(),
+            Self::Syntax(m) | Self::Domain(m) => translate(m, lang),
+            Self::DivByZero => lang.pick("division by zero", "división entre cero").into(),
+            Self::UnknownName(n) => match lang {
+                Lang::En => format!("unknown name '{n}'"),
+                Lang::Es => format!("nombre desconocido '{n}'"),
+            },
+            Self::NotFinite => lang
+                .pick(
+                    "the result is too large or undefined",
+                    "el resultado es demasiado grande o indefinido",
+                )
+                .into(),
+        }
+    }
+}
+
 impl fmt::Display for CalcError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Empty => write!(f, "nothing to calculate"),
-            Self::TooLong => write!(f, "expression is longer than {MAX_LEN} characters"),
-            Self::TooDeep => write!(f, "expression is nested too deeply"),
-            Self::Syntax(m) => write!(f, "{m}"),
-            Self::DivByZero => write!(f, "division by zero"),
-            Self::Domain(m) => write!(f, "{m}"),
-            Self::UnknownName(n) => write!(f, "unknown name '{n}'"),
-            Self::NotFinite => write!(f, "the result is too large or undefined"),
-        }
+        write!(f, "{}", self.message(Lang::En))
     }
 }
 

@@ -6,7 +6,14 @@ into your message box. It never sends anything by itself: you read the result an
 - `/calc <expression>` inserts `<expression> = <result>`.
 - `/conv <value> <unit> [to|a|in] <unit>` inserts `<value> <unit> = <result> <unit>`.
 
-Errors (division by zero, unknown unit, `can't convert km to kg`, ...) show a toast and insert nothing.
+Requires **Ferrocord 0.23.0 or newer**.
+
+Right-click a message with text and choose **Calculate** to evaluate it when it is clearly a math
+expression (`15% of 230`, `(3+4)*2 =`); dates, phone numbers and ordinary prose are skipped with a toast.
+The answer goes to your message box, never into the chat.
+
+Errors (division by zero, unknown unit, `can't convert km to kg`, ...) show a toast, in Spanish or English
+following the app language, and insert nothing. The inserted text ends with a space so you can keep typing.
 No network, no storage, no files.
 
 ## `/calc`
@@ -48,7 +55,8 @@ without accents; `m2`/`m²`/`sq ft`/`square meters`, `km/h`/`kph`, `fl oz` and s
 
 | Setting | Default | |
 |---|---|---|
-| Number format | english | Output separators: `1,234.5` (english) or `1.234,5` (spanish) |
+| Number format | auto | Output separators: `auto` follows the app language, or force `1,234.5` (english) / `1.234,5` (spanish) |
+| Trailing space | on | End the inserted text with a space |
 | Group thousands | on | `1,234,567` vs `1234567` |
 | Insert only the result | off | `8.04672 km` instead of `5 mi = 8.04672 km` |
 | Angles for sin, cos, tan | degrees | or radians |
@@ -58,7 +66,7 @@ without accents; `m2`/`m²`/`sq ft`/`square meters`, `km/h`/`kph`, `fl oz` and s
 
 | Permission | Why |
 |---|---|
-| `composer` | insert the result into the message box (only when you run the command) |
+| `composer` | insert the result into the message box (only when you run the command or the menu action) |
 
 Nothing else: no `send_messages`, no `read_messages`, no network, no storage.
 

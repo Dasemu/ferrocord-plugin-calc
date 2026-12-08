@@ -8,6 +8,7 @@
 use std::fmt;
 
 use crate::expr::{number_len, parse_number};
+use crate::lang::Lang;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Category {
@@ -696,19 +697,49 @@ pub enum ConvError {
     NotFinite,
 }
 
+impl ConvError {
+    /// The message for a toast, in the user's language.
+    pub fn message(&self, lang: Lang) -> String {
+        match (self, lang) {
+            (Self::Usage, Lang::En) => {
+                "usage: /conv <value> <unit> [to] <unit>, e.g. /conv 5 mi km".into()
+            }
+            (Self::Usage, Lang::Es) => {
+                "uso: /conv <valor> <unidad> [a] <unidad>, p. ej. /conv 5 mi km".into()
+            }
+            (Self::BadValue(v), Lang::En) => {
+                format!("'{v}' is not a number; usage: /conv 5 mi km")
+            }
+            (Self::BadValue(v), Lang::Es) => {
+                format!("'{v}' no es un número; uso: /conv 5 mi km")
+            }
+            (Self::UnknownUnit(u), Lang::En) => format!("unknown unit '{u}'"),
+            (Self::UnknownUnit(u), Lang::Es) => format!("unidad desconocida '{u}'"),
+            (Self::Incompatible { from, to }, Lang::En) => {
+                format!("can't convert {from} to {to}")
+            }
+            (Self::Incompatible { from, to }, Lang::Es) => {
+                format!("no se puede convertir {from} a {to}")
+            }
+            (Self::BelowAbsoluteZero, l) => l
+                .pick(
+                    "that is below absolute zero",
+                    "eso está por debajo del cero absoluto",
+                )
+                .into(),
+            (Self::NotFinite, l) => l
+                .pick(
+                    "the result is too large or undefined",
+                    "el resultado es demasiado grande o indefinido",
+                )
+                .into(),
+        }
+    }
+}
+
 impl fmt::Display for ConvError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Usage => write!(
-                f,
-                "usage: /conv <value> <unit> [to] <unit>, e.g. /conv 5 mi km"
-            ),
-            Self::BadValue(v) => write!(f, "'{v}' is not a number; usage: /conv 5 mi km"),
-            Self::UnknownUnit(u) => write!(f, "unknown unit '{u}'"),
-            Self::Incompatible { from, to } => write!(f, "can't convert {from} to {to}"),
-            Self::BelowAbsoluteZero => write!(f, "that is below absolute zero"),
-            Self::NotFinite => write!(f, "the result is too large or undefined"),
-        }
+        write!(f, "{}", self.message(Lang::En))
     }
 }
 

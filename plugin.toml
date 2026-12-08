@@ -1,6 +1,6 @@
 id = "calc"
 name = "Calculator & Converter"
-version = "1.0.0"
+version = "1.1.0"
 author = "Dasemu"
 description = "/calc for math and percentages, /conv for unit conversion. Inserts the answer into the message box."
 api_version = 1
@@ -14,19 +14,31 @@ description = "Calculate an expression and insert it, e.g. /calc 15% of 230"
 name = "conv"
 description = "Convert units and insert the result, e.g. /conv 5 mi km"
 
+[[actions]]
+id = "calc-message"
+label = "Calculate"
+when = ["has_content"]
+
 [[settings]]
 key = "locale"
 type = "choice"
 label = "Number format"
-description = "Decimal and thousands separators of the result: english 1,234.5 or spanish 1.234,5. Input accepts both . and , as decimal separator."
-choices = ["english", "spanish"]
-default = "english"
+description = "Decimal and thousands separators of the result: english 1,234.5 or spanish 1.234,5. Auto follows the app language. Input accepts both . and , as decimal separator."
+choices = ["auto", "english", "spanish"]
+default = "auto"
 
 [[settings]]
 key = "group_digits"
 type = "bool"
 label = "Group thousands"
 description = "Write 1,234,567 instead of 1234567."
+default = true
+
+[[settings]]
+key = "trailing_space"
+type = "bool"
+label = "Trailing space"
+description = "End the inserted text with a space so you can keep typing."
 default = true
 
 [[settings]]

@@ -2,7 +2,8 @@
 
 use ferrocord_plugin_sdk::abi::SettingValue;
 
-use crate::expr::{self, Options};
+use crate::expr::{self, MAX_LEN, Options};
+use crate::lang::Lang;
 use crate::units;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,6 +40,10 @@ pub struct Settings {
     pub radians: bool,
     /// Most decimals shown (0..=12).
     pub precision: usize,
+    /// End the inserted text with a space so the user can keep typing.
+    pub trailing_space: bool,
+    /// Language of toasts (from `LoadInfo.locale`).
+    pub lang: Lang,
 }
 
 impl Default for Settings {
@@ -49,21 +54,36 @@ impl Default for Settings {
             result_only: false,
             radians: false,
             precision: 10,
+            trailing_space: true,
+            lang: Lang::En,
         }
     }
 }
 
 impl Settings {
     /// Reads the settings through `get` (the host's `get_setting`);
-    /// anything missing or of the wrong type keeps its default.
-    pub fn from_lookup(get: impl Fn(&str) -> Option<SettingValue>) -> Self {
-        let mut s = Self::default();
+    /// anything missing or of the wrong type keeps its default. `lang` is
+    /// the app's UI language: it picks the toast language and, while the
+    /// number format is `auto` (the default), the separators too.
+    pub fn from_lookup(get: impl Fn(&str) -> Option<SettingValue>, lang: Lang) -> Self {
+        let mut s = Self {
+            lang,
+            locale: match lang {
+                Lang::En => Locale::English,
+                Lang::Es => Locale::Spanish,
+            },
+            ..Self::default()
+        };
+        // "auto" (or anything unknown) keeps the UI language's format.
         if let Some(SettingValue::Str(v)) = get("locale") {
-            s.locale = if v == "spanish" {
-                Locale::Spanish
-            } else {
-                Locale::English
-            };
+            match v.as_str() {
+                "spanish" => s.locale = Locale::Spanish,
+                "english" => s.locale = Locale::English,
+                _ => {}
+            }
+        }
+        if let Some(SettingValue::Bool(b)) = get("trailing_space") {
+            s.trailing_space = b;
         }
         if let Some(SettingValue::Bool(b)) = get("group_digits") {
             s.group_digits = b;
@@ -139,10 +159,61 @@ pub fn format_number(v: f64, locale: Locale, group_digits: bool, precision: usiz
     }
 }
 
+/// Appends the trailing space when the setting asks for it.
+pub fn finish(text: String, s: &Settings) -> String {
+    if s.trailing_space && !text.ends_with(' ') {
+        format!("{text} ")
+    } else {
+        text
+    }
+}
+
+/// Whether a whole message reads clearly as arithmetic (so the message menu
+/// action may evaluate it): at least a digit, an operator or parentheses,
+/// and not a date, phone number or version like `08/12/2026` or `555-1234`.
+/// Returns the expression with a trailing `=` / `?` removed.
+pub fn math_in_message(content: &str) -> Option<&str> {
+    let t = content.trim().trim_end_matches(['=', '?']).trim();
+    if t.is_empty() || t.chars().count() > MAX_LEN || !t.chars().any(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    // Only digits and separators: dates, phone numbers, versions, ranges.
+    if t.chars()
+        .all(|c| c.is_ascii_digit() || "/-.,:+ ".contains(c))
+        && !t.contains(" + ")
+        && !t.contains(" - ")
+        && !t.contains(" / ")
+    {
+        return None;
+    }
+    let spaced = |op: char| {
+        let cs: Vec<char> = t.chars().collect();
+        (1..cs.len().saturating_sub(1)).any(|i| cs[i] == op && cs[i - 1] == ' ' && cs[i + 1] == ' ')
+    };
+    let marked = t.contains(['*', '^', '%', '(', '/', '+']) || spaced('-');
+    marked.then_some(t)
+}
+
+/// A message's text -> the text to insert, or the toast message.
+pub fn run_message(content: &str, s: &Settings) -> Result<String, String> {
+    // Anything that does not evaluate cleanly is "not math", not an error.
+    math_in_message(content)
+        .and_then(|expr| run_calc(expr, s).ok())
+        .ok_or_else(|| {
+            s.lang
+                .pick(
+                    "No clear math expression in this message",
+                    "No hay una expresión matemática clara en este mensaje",
+                )
+                .to_owned()
+        })
+}
+
 /// `/calc` -> the text to insert, or the error message for a toast.
 pub fn run_calc(args: &str, s: &Settings) -> Result<String, String> {
     let expr_text = args.split_whitespace().collect::<Vec<_>>().join(" ");
-    let v = expr::eval(&expr_text, Options { radians: s.radians }).map_err(|e| e.to_string())?;
+    let v =
+        expr::eval(&expr_text, Options { radians: s.radians }).map_err(|e| e.message(s.lang))?;
     let result = format_number(v, s.locale, s.group_digits, s.precision);
     Ok(if s.result_only {
         result
@@ -153,7 +224,7 @@ pub fn run_calc(args: &str, s: &Settings) -> Result<String, String> {
 
 /// `/conv` -> the text to insert, or the error message for a toast.
 pub fn run_conv(args: &str, s: &Settings) -> Result<String, String> {
-    let c = units::run(args).map_err(|e| e.to_string())?;
+    let c = units::run(args).map_err(|e| e.message(s.lang))?;
     let result = format_number(c.result, s.locale, s.group_digits, s.precision);
     Ok(if s.result_only {
         format!("{result} {}", c.to_text)
@@ -243,15 +314,100 @@ mod tests {
 
     #[test]
     fn settings_from_lookup() {
-        let s = Settings::from_lookup(lookup);
+        let s = Settings::from_lookup(lookup, Lang::En);
         assert_eq!(s.locale, Spanish);
         assert!(!s.group_digits && s.result_only && s.radians);
         assert_eq!(s.precision, 12);
-        assert_eq!(Settings::from_lookup(|_| None), Settings::default());
+        assert_eq!(
+            Settings::from_lookup(|_| None, Lang::En),
+            Settings::default()
+        );
         // wrong types are ignored
-        let s = Settings::from_lookup(|_| Some(SettingValue::Int(1)));
+        let s = Settings::from_lookup(|_| Some(SettingValue::Int(1)), Lang::En);
         assert_eq!(s.locale, English);
         assert_eq!(s.precision, 1);
+    }
+
+    #[test]
+    fn auto_number_format_follows_the_ui_language() {
+        let auto = |k: &str| (k == "locale").then(|| SettingValue::Str("auto".into()));
+        assert_eq!(Settings::from_lookup(auto, Lang::Es).locale, Spanish);
+        assert_eq!(Settings::from_lookup(auto, Lang::En).locale, English);
+        // no value at all behaves like auto
+        assert_eq!(Settings::from_lookup(|_| None, Lang::Es).locale, Spanish);
+        // an explicit choice wins over the UI language
+        let eng = |k: &str| (k == "locale").then(|| SettingValue::Str("english".into()));
+        assert_eq!(Settings::from_lookup(eng, Lang::Es).locale, English);
+        let spa = |k: &str| (k == "locale").then(|| SettingValue::Str("spanish".into()));
+        assert_eq!(Settings::from_lookup(spa, Lang::En).locale, Spanish);
+    }
+
+    #[test]
+    fn trailing_space() {
+        let s = Settings::default();
+        assert_eq!(finish("2+2 = 4".into(), &s), "2+2 = 4 ");
+        let off = Settings {
+            trailing_space: false,
+            ..s
+        };
+        assert_eq!(finish("2+2 = 4".into(), &off), "2+2 = 4");
+        let get = |k: &str| (k == "trailing_space").then_some(SettingValue::Bool(false));
+        assert!(!Settings::from_lookup(get, Lang::En).trailing_space);
+    }
+
+    #[test]
+    fn errors_follow_the_ui_language() {
+        let es = Settings {
+            lang: Lang::Es,
+            ..Settings::default()
+        };
+        assert_eq!(run_calc("1/0", &es).unwrap_err(), "división entre cero");
+        assert_eq!(run_calc("", &es).unwrap_err(), "nada que calcular");
+        assert_eq!(
+            run_conv("5 km kg", &es).unwrap_err(),
+            "no se puede convertir km a kg"
+        );
+        assert_eq!(
+            run_conv("5 xyz km", &es).unwrap_err(),
+            "unidad desconocida 'xyz'"
+        );
+        assert_eq!(
+            run_calc("sqrt(-1)", &es).unwrap_err(),
+            "raíz cuadrada de un número negativo"
+        );
+    }
+
+    #[test]
+    fn message_math_only_when_it_fits_cleanly() {
+        let s = Settings::default();
+        assert_eq!(run_message("2 + 2 =", &s).unwrap(), "2 + 2 = 4");
+        assert_eq!(run_message("15% of 230", &s).unwrap(), "15% of 230 = 34.5");
+        assert_eq!(run_message("(3+4)*2?", &s).unwrap(), "(3+4)*2 = 14");
+        assert_eq!(run_message("1000 / 8", &s).unwrap(), "1000 / 8 = 125");
+        for no in [
+            "hello world",
+            "42",
+            "08/12/2026",
+            "2026-12-08",
+            "555-1234",
+            "v1.2.3",
+            "10:30",
+            "10/2",
+            "see you at 5 * ok",
+            "I paid 5 for 3 things",
+            "",
+        ] {
+            assert!(run_message(no, &s).is_err(), "{no:?}");
+            assert_eq!(
+                run_message(no, &s).unwrap_err(),
+                "No clear math expression in this message"
+            );
+        }
+        let es = Settings {
+            lang: Lang::Es,
+            ..s
+        };
+        assert!(run_message("hola", &es).unwrap_err().starts_with("No hay"));
     }
 
     #[test]

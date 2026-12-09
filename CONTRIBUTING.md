@@ -8,5 +8,6 @@
   a test checks aliases are unique. Add a test for it.
 - Keep permissions minimal and the plugin free of network access (no currency conversion).
 - Never send messages automatically; the plugin may only edit the user's draft.
-- Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`). Do not bump the version in a
-  feature PR; the maintainer does it in `plugin.toml` and `Cargo.toml` with a tag `vX.Y.Z`.
+- Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`). Branch from `development` as
+  `feat/*` or `fix/*` and open the PR against `development`; the version is bumped automatically
+  (see the Git workflow section in `CLAUDE.md`), never by hand.
